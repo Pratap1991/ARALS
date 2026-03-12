@@ -1,0 +1,29 @@
+timestamp,learner_id,level,question_preview,response_time_sec,answer_length_chars
+2026-03-11T14:40:09.178657,1001,Beginner,what is variable?,7.67,643
+2026-03-11T14:40:55.263328,1001,Beginner,explain loops,6.37,885
+2026-03-11T14:53:04.894897,1001,Beginner,explain functions,4.95,970
+2026-03-11T16:06:27.509655,1002,Intermediate,explain functions in simple?,6.5,1134
+2026-03-11T16:07:12.387219,1002,Intermediate,explain concepts mentioned in the pre test ,4.68,204
+2026-03-11T16:07:36.980530,1002,Intermediate,chapter 2 explain,2.72,213
+2026-03-11T17:17:18.741782,1003,Beginner,What is boolean expressions in Python?,5.51,635
+2026-03-11T17:17:37.612899,1003,Beginner,What is boolean expressions in Python?,4.08,634
+2026-03-11T17:17:50.133594,1003,Beginner,What is while loop in Python?,5.26,733
+2026-03-11T17:18:00.934883,1003,Beginner,Explain for loop with an example,4.77,726
+2026-03-11T17:18:18.584905,1003,Beginner,What is def keyword in Python?,9.76,570
+2026-03-12T12:50:30.274477,1004,Beginner,1,Give me an example of variables,27.99,422
+2026-03-12T12:51:47.698108,1004,Beginner,1,What is modulus operator in Python?,29.73,674
+2026-03-12T12:52:48.171832,1004,Beginner,1,What is string operations in Python?,30.04,104
+2026-03-12T12:56:21.782470,1004,Beginner,2,Give me an example of if else elif,49.95,489
+2026-03-12T12:57:20.835980,1004,Beginner,2,Give me an example of logical operators and or not,55.73,692
+2026-03-12T12:59:15.194225,1004,Beginner,2,Give me an example of logical operators and or not with easy explanation,36.13,800
+2026-03-12T13:00:21.061877,1004,Beginner,3,Give me an example of def keyword,4.29,441
+2026-03-12T13:00:28.817296,1004,Beginner,3,What is function calls in Python?,4.35,670
+2026-03-12T13:00:48.763846,1004,Beginner,3,What is function calls in Python? with real life example,3.79,652
+2026-03-12T13:01:47.601220,1004,Beginner,4,Give me an example of while loop,4.11,449
+2026-03-12T13:01:53.897080,1004,Beginner,4,Give me an example of break,4.0,540
+2026-03-12T13:02:07.089539,1004,Beginner,4,Give me an example of break like im 5 year old,3.35,618
+2026-03-12T14:02:55.773061,1005,Beginner,1,real life example please..about variables?,5.84,527
+2026-03-12T14:04:02.401420,1005,Beginner,2,What is try except in Python?,4.11,696
+2026-03-12T14:05:37.998707,1005,Beginner,3,What is function calls in Python?,4.68,803
+2026-03-12T14:05:49.501531,1005,Beginner,3,Give me an example of parameters arguments,3.64,606
+2026-03-12T14:16:30.724428,1006,Advanced,3,What is def keyword in Python?,3.75,559

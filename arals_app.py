@@ -14,6 +14,8 @@ import os, csv, time, json, datetime
 import streamlit as st
 from dotenv import load_dotenv
 from PyPDF2 import PdfReader
+import gspread
+from google.oauth2.service_account import Credentials
 
 from langchain_community.vectorstores import FAISS
 from langchain_text_splitters import CharacterTextSplitter
@@ -24,13 +26,34 @@ from langchain_core.messages import HumanMessage, SystemMessage
 
 # ─── CONFIG ───────────────────────────────────────────────────────────────────
 load_dotenv()
-openai_key   = os.getenv("OPENAI_API_KEY")
-LOG_FILE     = "session_log.csv"
-PROFILE_FILE = "learner_profiles.json"
-SAT_FILE     = "satisfaction_log.csv"
+openai_key   = os.getenv("OPENAI_API_KEY") or st.secrets.get("OPENAI_API_KEY")
+SHEET_ID     = os.getenv("SHEET_ID") or st.secrets.get("SHEET_ID")
 FAISS_PATH   = "faiss_index"
 PDF_PATH     = "pythonlearn.pdf"
 
+# ─── GOOGLE SHEETS CONNECTION ─────────────────────────────────────────────────
+@st.cache_resource
+def get_gsheet():
+    try:
+        scopes = [
+            "https://www.googleapis.com/auth/spreadsheets",
+            "https://www.googleapis.com/auth/drive"
+        ]
+        creds_dict = dict(st.secrets["gcp_service_account"])
+        creds = Credentials.from_service_account_info(creds_dict, scopes=scopes)
+        client = gspread.authorize(creds)
+        return client.open_by_key(SHEET_ID)
+    except Exception as e:
+        st.warning(f"Google Sheets not connected: {e}")
+        return None
+
+def ensure_headers(worksheet, headers):
+    try:
+        existing = worksheet.get_all_values()
+        if not existing:
+            worksheet.append_row(headers)
+    except:
+        pass
 
 # ─── CHAPTER METADATA (Book Ch2→Our Ch1, Ch3→Ch2, Ch4→Ch3, Ch5→Ch4) ──────────
 CHAPTERS = {
@@ -234,35 +257,51 @@ def get_chat_answer(llm, vs, level, chapter_num, question):
     ))
     return llm.invoke([system, HumanMessage(content=question)]).content
 
-# ─── LOGGING ──────────────────────────────────────────────────────────────────
+# ─── LOGGING — Google Sheets ──────────────────────────────────────────────────
 def log_interaction(learner_id, level, chapter, question, rt, answer_len):
-    exists = os.path.isfile(LOG_FILE)
-    with open(LOG_FILE, "a", newline="", encoding="utf-8") as f:
-        w = csv.writer(f)
-        if not exists:
-            w.writerow(["timestamp","learner_id","level","chapter","question_preview",
-                        "response_time_sec","answer_length"])
-        w.writerow([datetime.datetime.now().isoformat(), learner_id, level, chapter,
-                    question[:80].replace("\n"," "), round(rt,2), answer_len])
+    try:
+        sheet = get_gsheet()
+        if sheet:
+            ws = sheet.worksheet("session_log")
+            headers = ["timestamp","learner_id","level","chapter",
+                       "question_preview","response_time_sec","answer_length"]
+            ensure_headers(ws, headers)
+            ws.append_row([
+                datetime.datetime.now().isoformat(),
+                learner_id, level, chapter,
+                question[:80].replace("\n"," "),
+                round(rt, 2), answer_len
+            ])
+    except Exception as e:
+        pass  # fail silently — never crash the app due to logging
 
 def save_profile(p):
-    profiles = {}
-    if os.path.isfile(PROFILE_FILE):
-        with open(PROFILE_FILE) as f: profiles = json.load(f)
-    profiles[p.learner_id] = p.to_dict()
-    with open(PROFILE_FILE, "w") as f: json.dump(profiles, f, indent=2)
+    try:
+        # Save profile as a row in satisfaction_log sheet (updated on each interaction)
+        pass  # profiles tracked via satisfaction log on session end
+    except:
+        pass
 
 def save_satisfaction(p, s1, s2, s3):
-    exists = os.path.isfile(SAT_FILE)
-    with open(SAT_FILE, "a", newline="", encoding="utf-8") as f:
-        w = csv.writer(f)
-        if not exists:
-            w.writerow(["timestamp","learner_id","level","pretest","posttest","gain",
-                        "interactions","avg_rt","sat_helpful","sat_adapt","sat_reuse","sat_avg"])
-        gain = round(p.posttest_score - p.pretest_score, 1)
-        w.writerow([datetime.datetime.now().isoformat(), p.learner_id, p.level,
-                    p.pretest_score, p.posttest_score, gain, p.interaction_count,
-                    p.avg_rt(), s1, s2, s3, round((s1+s2+s3)/3, 2)])
+    try:
+        sheet = get_gsheet()
+        if sheet:
+            ws = sheet.worksheet("satisfaction_log")
+            headers = ["timestamp","learner_id","level","pretest","posttest","gain",
+                       "weak_chapters","interactions","avg_rt",
+                       "sat_helpful","sat_adapt","sat_reuse","sat_avg"]
+            ensure_headers(ws, headers)
+            gain = round(p.posttest_score - p.pretest_score, 1)
+            weak_str = ", ".join([f"Ch{c}" for c in p.weak_chapters])
+            ws.append_row([
+                datetime.datetime.now().isoformat(),
+                p.learner_id, p.level,
+                p.pretest_score, p.posttest_score, gain,
+                weak_str, p.interaction_count, p.avg_rt(),
+                s1, s2, s3, round((s1+s2+s3)/3, 2)
+            ])
+    except Exception as e:
+        st.error(f"Could not save to Google Sheets: {e}")
 
 # ─── QUIZ RENDERER ────────────────────────────────────────────────────────────
 def run_quiz(questions, key_prefix):
@@ -451,20 +490,25 @@ elif st.session_state.stage == "lesson_and_chat":
         with st.chat_message(msg["role"]):
             st.markdown(msg["content"])
 
-    # Chat input
-    user_input = st.chat_input(
-        f"Ask your doubt about '{ch_info['name']}' here... (optional)"
-    )
+    # ── Inline input — stays in position above Continue button ───────────────
+    col_input, col_send = st.columns([5, 1])
+    with col_input:
+        user_input = st.text_input(
+            label="doubt_input",
+            placeholder=f"Type your doubt about '{ch_info['name']}' here... (optional)",
+            label_visibility="collapsed",
+            key=f"doubt_input_ch{current_ch}"
+        )
+    with col_send:
+        send_clicked = st.button("Ask ➤", use_container_width=True,
+                                  key=f"send_btn_ch{current_ch}")
 
-    if user_input:
-        chat_history.append({"role": "user", "content": user_input})
-        with st.chat_message("user"):
-            st.markdown(user_input)
-
+    if send_clicked and user_input.strip():
+        chat_history.append({"role": "user", "content": user_input.strip()})
         with st.chat_message("assistant"):
             with st.spinner("Thinking..."):
                 t0 = time.time()
-                answer = get_chat_answer(llm, vs, p.level, current_ch, user_input)
+                answer = get_chat_answer(llm, vs, p.level, current_ch, user_input.strip())
                 rt = time.time() - t0
             st.markdown(answer)
             st.caption(f"⚡ {rt:.1f}s | 🎯 {p.level}")
@@ -473,8 +517,16 @@ elif st.session_state.stage == "lesson_and_chat":
         st.session_state.chapter_chat[current_ch] = chat_history
         st.session_state.chapter_q_count[current_ch] = q_count + 1
         p.log_interaction(rt)
-        log_interaction(p.learner_id, p.level, current_ch, user_input, rt, len(answer))
-        save_profile(p)
+        log_interaction(p.learner_id, p.level, current_ch,
+                        user_input.strip(), rt, len(answer))
+        st.rerun()
+
+        chat_history.append({"role": "assistant", "content": answer})
+        st.session_state.chapter_chat[current_ch] = chat_history
+        st.session_state.chapter_q_count[current_ch] = q_count + 1
+        p.log_interaction(rt)
+        log_interaction(p.learner_id, p.level, current_ch,
+                        user_input.strip(), rt, len(answer))
         st.rerun()
 
     # ── NAVIGATION — always below chat ───────────────────────────────────────
